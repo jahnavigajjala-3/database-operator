@@ -33,7 +33,18 @@ type DatabaseSpec struct {
 
 	// foo is an example field of Database. Edit database_types.go to remove/update
 	// +optional
-	Foo *string `json:"foo,omitempty"`
+	// engine is the database engine to run, e.g. postgres or mysql
+	// +kubebuilder:validation:Enum=postgres;mysql
+	// +required
+	Engine string `json:"engine"`
+
+	// version is the engine version to run, e.g. "15"
+	// +required
+	Version string `json:"version"`
+
+	// storageSize is how much persistent storage to allocate, e.g. "5Gi"
+	// +required
+	StorageSize string `json:"storageSize"`
 }
 
 // DatabaseStatus defines the observed state of Database.
