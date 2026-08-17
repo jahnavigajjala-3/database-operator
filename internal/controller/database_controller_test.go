@@ -21,57 +21,144 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"k8s.io/apimachinery/pkg/api/resource"
-    appsv1 "k8s.io/api/apps/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-    corev1 "k8s.io/api/core/v1"
+
 	databasesv1alpha1 "github.com/jahnavigajjala-3/database-operator/api/v1alpha1"
 )
 
 var _ = Describe("Database Controller", func() {
-	Context("When reconciling a resource", func() {
+	Context("When reconciling a Postgres Database resource", func() {
 		const (
-			resourceName      = "test-resource"
+			resourceName      = "test-postgres-db"
 			resourceNamespace = "default"
 		)
 
 		ctx := context.Background()
-
 		typeNamespacedName := types.NamespacedName{
 			Name:      resourceName,
 			Namespace: resourceNamespace,
 		}
-		database := &databasesv1alpha1.Database{}
 
 		BeforeEach(func() {
-			By("creating the custom resource for the Kind Database")
-			err := k8sClient.Get(ctx, typeNamespacedName, database)
+			By("creating the custom resource for Postgres Database")
+			db := &databasesv1alpha1.Database{}
+			err := k8sClient.Get(ctx, typeNamespacedName, db)
 			if err != nil && errors.IsNotFound(err) {
 				resource := &databasesv1alpha1.Database{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      resourceName,
 						Namespace: resourceNamespace,
 					},
-					// TODO(user): Specify other spec details if needed.
+					Spec: databasesv1alpha1.DatabaseSpec{
+						Engine:      "postgres",
+						Version:     "15",
+						StorageSize: "2Gi",
+					},
 				}
 				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
 			}
 		})
 
 		AfterEach(func() {
-			// TODO(user): Cleanup logic after each test, like removing the resource instance.
 			resource := &databasesv1alpha1.Database{}
 			err := k8sClient.Get(ctx, typeNamespacedName, resource)
+			if err == nil {
+				By("Cleanup Postgres Database instance")
+				Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+			}
+		})
+
+		It("should successfully reconcile Postgres resources (Secret, StatefulSet, Service, Status)", func() {
+			controllerReconciler := &DatabaseReconciler{
+				Client: k8sClient,
+				Scheme: k8sClient.Scheme(),
+			}
+
+			By("Reconciling the Database resource")
+			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
+				NamespacedName: typeNamespacedName,
+			})
 			Expect(err).NotTo(HaveOccurred())
 
-			By("Cleanup the specific resource instance Database")
-			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+			By("Verifying Secret creation")
+			secret := &corev1.Secret{}
+			secretKey := types.NamespacedName{Name: resourceName + "-credentials", Namespace: resourceNamespace}
+			Expect(k8sClient.Get(ctx, secretKey, secret)).To(Succeed())
+			Expect(secret.Data["username"]).To(Equal([]byte("root")))
+			Expect(secret.Data["password"]).NotTo(BeEmpty())
+
+			By("Verifying StatefulSet creation and specifications")
+			sts := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, sts)).To(Succeed())
+			Expect(sts.Spec.Template.Spec.Containers).To(HaveLen(1))
+			Expect(sts.Spec.Template.Spec.Containers[0].Image).To(Equal("postgres:15"))
+			Expect(sts.Spec.Template.Spec.Containers[0].Ports[0].ContainerPort).To(Equal(int32(5432)))
+			Expect(sts.Spec.Template.Spec.Containers[0].VolumeMounts[0].MountPath).To(Equal("/var/lib/postgresql/data"))
+			Expect(sts.Spec.VolumeClaimTemplates[0].Spec.Resources.Requests[corev1.ResourceStorage]).To(Equal(resource.MustParse("2Gi")))
+
+			By("Verifying Service creation")
+			svc := &corev1.Service{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, svc)).To(Succeed())
+			Expect(svc.Spec.Ports[0].Port).To(Equal(int32(5432)))
+			Expect(svc.Spec.Selector["database"]).To(Equal(resourceName))
+
+			By("Verifying Database Status condition")
+			db := &databasesv1alpha1.Database{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, db)).To(Succeed())
+			readyCond := meta.FindStatusCondition(db.Status.Conditions, ConditionTypeReady)
+			Expect(readyCond).NotTo(BeNil())
 		})
-		It("should successfully reconcile the resource", func() {
-			By("Reconciling the created resource")
+	})
+
+	Context("When reconciling a MySQL Database resource", func() {
+		const (
+			resourceName      = "test-mysql-db"
+			resourceNamespace = "default"
+		)
+
+		ctx := context.Background()
+		typeNamespacedName := types.NamespacedName{
+			Name:      resourceName,
+			Namespace: resourceNamespace,
+		}
+
+		BeforeEach(func() {
+			By("creating the custom resource for MySQL Database")
+			db := &databasesv1alpha1.Database{}
+			err := k8sClient.Get(ctx, typeNamespacedName, db)
+			if err != nil && errors.IsNotFound(err) {
+				resource := &databasesv1alpha1.Database{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      resourceName,
+						Namespace: resourceNamespace,
+					},
+					Spec: databasesv1alpha1.DatabaseSpec{
+						Engine:      "mysql",
+						Version:     "8.0",
+						StorageSize: "5Gi",
+					},
+				}
+				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
+			}
+		})
+
+		AfterEach(func() {
+			resource := &databasesv1alpha1.Database{}
+			err := k8sClient.Get(ctx, typeNamespacedName, resource)
+			if err == nil {
+				By("Cleanup MySQL Database instance")
+				Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+			}
+		})
+
+		It("should successfully reconcile MySQL resources with port 3306 and mount path", func() {
 			controllerReconciler := &DatabaseReconciler{
 				Client: k8sClient,
 				Scheme: k8sClient.Scheme(),
@@ -81,63 +168,18 @@ var _ = Describe("Database Controller", func() {
 				NamespacedName: typeNamespacedName,
 			})
 			Expect(err).NotTo(HaveOccurred())
-			// TODO(user): Add more specific assertions depending on your controller's reconciliation logic.
-			// Example: If you expect a certain status condition after reconciliation, verify it here.
+
+			By("Verifying MySQL StatefulSet container port and mount path")
+			sts := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, sts)).To(Succeed())
+			Expect(sts.Spec.Template.Spec.Containers[0].Image).To(Equal("mysql:8.0"))
+			Expect(sts.Spec.Template.Spec.Containers[0].Ports[0].ContainerPort).To(Equal(int32(3306)))
+			Expect(sts.Spec.Template.Spec.Containers[0].VolumeMounts[0].MountPath).To(Equal("/var/lib/mysql"))
+
+			By("Verifying MySQL Service port")
+			svc := &corev1.Service{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, svc)).To(Succeed())
+			Expect(svc.Spec.Ports[0].Port).To(Equal(int32(3306)))
 		})
 	})
 })
-func buildStatefulSet(db *databasesv1alpha1.Database) *appsv1.StatefulSet {
-	replicas := int32(1)
-	image := db.Spec.Engine + ":" + db.Spec.Version
-
-	storageSize := resource.MustParse("1Gi") // we'll make this configurable later
-
-	return &appsv1.StatefulSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      db.Name,
-			Namespace: db.Namespace,
-		},
-		Spec: appsv1.StatefulSetSpec{
-			Replicas: &replicas,
-			Selector: &metav1.LabelSelector{
-				MatchLabels: map[string]string{"database": db.Name},
-			},
-			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{
-					Labels: map[string]string{"database": db.Name},
-				},
-				Spec: corev1.PodSpec{
-					Containers: []corev1.Container{
-						{
-							Name:  db.Spec.Engine,
-							Image: image,
-							VolumeMounts: []corev1.VolumeMount{
-								{
-									Name:      "data",
-									MountPath: "/var/lib/data", // placeholder path, engine-specific later
-								},
-							},
-						},
-					},
-				},
-			},
-			VolumeClaimTemplates: []corev1.PersistentVolumeClaim{
-				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "data",
-					},
-					Spec: corev1.PersistentVolumeClaimSpec{
-						AccessModes: []corev1.PersistentVolumeAccessMode{
-							corev1.ReadWriteOnce,
-						},
-						Resources: corev1.VolumeResourceRequirements{
-							Requests: corev1.ResourceList{
-								corev1.ResourceStorage: storageSize,
-							},
-						},
-					},
-				},
-			},
-		},
-	}
-}
