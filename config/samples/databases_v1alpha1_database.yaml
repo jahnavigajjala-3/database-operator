@@ -6,4 +6,6 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: database-sample
 spec:
-  # TODO(user): Add fields here
+  engine: postgres
+  version: "15"
+  storageSize: 5Gi
