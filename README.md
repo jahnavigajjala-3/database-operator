@@ -8,7 +8,7 @@ An enterprise-grade Kubernetes Operator built with [Kubebuilder](https://book.ku
 
 ---
 
-## 🌟 Features
+##  Features
 
 - **Multi-Engine Support**: Seamlessly provisions and manages **PostgreSQL** and **MySQL** database instances.
 - **Automated Credential Management**: Automatically generates secure database credentials and stores them in Kubernetes `Secret` resources (`<db-name>-credentials`).
@@ -37,7 +37,7 @@ graph TD
 
 ---
 
-## 📋 API Specification
+##  API Specification
 
 Example `Database` Custom Resource manifest:
 
@@ -63,7 +63,7 @@ spec:
 
 ---
 
-## 🚀 Quick Start
+##  Quick Start
 
 ### Prerequisites
 
@@ -154,7 +154,7 @@ make manifests generate
 
 ---
 
-## 🧹 Cleanup
+##  Cleanup
 
 To remove deployed resources and CRDs from your cluster:
 
@@ -171,6 +171,3 @@ make undeploy
 
 ---
 
-## 📄 License
-
-Copyright 2026. Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for details.
