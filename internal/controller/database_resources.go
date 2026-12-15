@@ -103,6 +103,22 @@ func buildStatefulSet(db *databasesv1alpha1.Database, scheme *runtime.Scheme) (*
 		labelDatabase:     db.Name,
 	}
 
+	env := []corev1.EnvVar{
+		{
+			Name: envVarName,
+			ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{
+					LocalObjectReference: corev1.LocalObjectReference{Name: secretName},
+					Key:                  "password",
+				},
+			},
+		},
+	}
+	if strings.ToLower(db.Spec.Engine) == "postgres" {
+		// Use a subdirectory so lost+found on the volume root does not break initdb
+		env = append(env, corev1.EnvVar{Name: "PGDATA", Value: mountPath + "/pgdata"})
+	}
+
 	sts := &appsv1.StatefulSet{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      db.Name,
@@ -129,18 +145,29 @@ func buildStatefulSet(db *databasesv1alpha1.Database, scheme *runtime.Scheme) (*
 									ContainerPort: port,
 								},
 							},
-							Env: []corev1.EnvVar{
-								{
-									Name: envVarName,
-									ValueFrom: &corev1.EnvVarSource{
-										SecretKeyRef: &corev1.SecretKeySelector{
-											LocalObjectReference: corev1.LocalObjectReference{
-												Name: secretName,
-											},
-											Key: "password",
-										},
-									},
+							Env: env,
+							Resources: corev1.ResourceRequirements{
+								Requests: corev1.ResourceList{
+									corev1.ResourceCPU:    resource.MustParse("100m"),
+									corev1.ResourceMemory: resource.MustParse("256Mi"),
 								},
+								Limits: corev1.ResourceList{
+									corev1.ResourceMemory: resource.MustParse("1Gi"),
+								},
+							},
+							ReadinessProbe: &corev1.Probe{
+								ProbeHandler: corev1.ProbeHandler{
+									TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(port)},
+								},
+								InitialDelaySeconds: 10,
+								PeriodSeconds:       10,
+							},
+							LivenessProbe: &corev1.Probe{
+								ProbeHandler: corev1.ProbeHandler{
+									TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(port)},
+								},
+								InitialDelaySeconds: 30,
+								PeriodSeconds:       20,
 							},
 							VolumeMounts: []corev1.VolumeMount{
 								{
