@@ -31,18 +31,20 @@ type DatabaseSpec struct {
 	// The following markers will use OpenAPI v3 schema to validate the value
 	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
 
-	// foo is an example field of Database. Edit database_types.go to remove/update
-	// +optional
 	// engine is the database engine to run, e.g. postgres or mysql
 	// +kubebuilder:validation:Enum=postgres;mysql
 	// +required
 	Engine string `json:"engine"`
 
 	// version is the engine version to run, e.g. "15"
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._-]*$`
 	// +required
 	Version string `json:"version"`
 
 	// storageSize is how much persistent storage to allocate, e.g. "5Gi"
+	// +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei)?$`
 	// +required
 	StorageSize string `json:"storageSize"`
 }

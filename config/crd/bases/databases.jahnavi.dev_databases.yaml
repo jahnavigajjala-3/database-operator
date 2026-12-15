@@ -56,9 +56,8 @@ spec:
             description: spec defines the desired state of Database
             properties:
               engine:
-                description: |-
-                  foo is an example field of Database. Edit database_types.go to remove/update
-                  engine is the database engine to run, e.g. postgres or mysql
+                description: engine is the database engine to run, e.g. postgres or
+                  mysql
                 enum:
                 - postgres
                 - mysql
@@ -66,11 +65,16 @@ spec:
               storageSize:
                 description: storageSize is how much persistent storage to allocate,
                   e.g. "5Gi"
+                pattern: ^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei)?$
                 type: string
               version:
                 description: version is the engine version to run, e.g. "15"
+                maxLength: 64
+                minLength: 1
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
                 type: string
             required:
+            - engine
             - storageSize
             - version
             type: object
