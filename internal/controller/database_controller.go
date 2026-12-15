@@ -143,7 +143,12 @@ func (r *DatabaseReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	}
 
 	// 4. Update Status Conditions
-	isReady := sts.Status.ReadyReplicas > 0 && sts.Status.ReadyReplicas == *sts.Spec.Replicas
+	desiredReplicas := int32(1)
+	if sts.Spec.Replicas != nil {
+		desiredReplicas = *sts.Spec.Replicas
+	}
+	isReady := sts.Status.ReadyReplicas > 0 && sts.Status.ReadyReplicas == desiredReplicas
+	statusBase := db.DeepCopy()
 	var readyStatus = metav1.ConditionFalse
 	var readyReason = "StatefulSetNotReady"
 	var readyMessage = "Database StatefulSet replicas are not ready yet"
@@ -171,7 +176,7 @@ func (r *DatabaseReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	})
 
 	log.Info("Updating Database status", "name", db.Name, "ready", isReady)
-	if err := r.Status().Update(ctx, &db); err != nil {
+	if err := r.Status().Patch(ctx, &db, client.MergeFrom(statusBase)); err != nil {
 		log.Error(err, "Failed to update Database status", "name", db.Name)
 		return ctrl.Result{}, err
 	}
