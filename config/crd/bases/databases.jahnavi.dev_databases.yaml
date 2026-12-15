@@ -62,11 +62,17 @@ spec:
                 - postgres
                 - mysql
                 type: string
+                x-kubernetes-validations:
+                - message: engine is immutable
+                  rule: self == oldSelf
               storageSize:
                 description: storageSize is how much persistent storage to allocate,
                   e.g. "5Gi"
                 pattern: ^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei)?$
                 type: string
+                x-kubernetes-validations:
+                - message: storageSize is immutable
+                  rule: self == oldSelf
               version:
                 description: version is the engine version to run, e.g. "15"
                 maxLength: 64

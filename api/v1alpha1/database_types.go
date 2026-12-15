@@ -33,6 +33,7 @@ type DatabaseSpec struct {
 
 	// engine is the database engine to run, e.g. postgres or mysql
 	// +kubebuilder:validation:Enum=postgres;mysql
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="engine is immutable"
 	// +required
 	Engine string `json:"engine"`
 
@@ -44,6 +45,7 @@ type DatabaseSpec struct {
 	Version string `json:"version"`
 
 	// storageSize is how much persistent storage to allocate, e.g. "5Gi"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="storageSize is immutable"
 	// +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei)?$`
 	// +required
 	StorageSize string `json:"storageSize"`
