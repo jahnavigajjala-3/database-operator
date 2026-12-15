@@ -17,6 +17,8 @@ limitations under the License.
 package controller
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
@@ -33,7 +35,6 @@ import (
 
 const (
 	defaultStorageSize = "1Gi"
-	defaultPassword    = "admin123"
 	labelAppName       = "app.kubernetes.io/name"
 	labelAppManagedBy  = "app.kubernetes.io/managed-by"
 	labelDatabase      = "database"
@@ -53,6 +54,15 @@ func getEngineConfig(engine string) (int32, string, string) {
 	}
 }
 
+// generatePassword returns a random URL-safe password
+func generatePassword() (string, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
 // buildSecret constructs the credentials Secret for the database
 func buildSecret(db *databasesv1alpha1.Database, scheme *runtime.Scheme) (*corev1.Secret, error) {
 	secretName := fmt.Sprintf("%s-credentials", db.Name)
@@ -60,6 +70,11 @@ func buildSecret(db *databasesv1alpha1.Database, scheme *runtime.Scheme) (*corev
 		labelAppName:      valAppName,
 		labelAppManagedBy: valAppManagedBy,
 		labelDatabase:     db.Name,
+	}
+
+	password, err := generatePassword()
+	if err != nil {
+		return nil, fmt.Errorf("generating password: %w", err)
 	}
 
 	secret := &corev1.Secret{
@@ -71,7 +86,7 @@ func buildSecret(db *databasesv1alpha1.Database, scheme *runtime.Scheme) (*corev
 		Type: corev1.SecretTypeOpaque,
 		StringData: map[string]string{
 			"username": "root",
-			"password": defaultPassword,
+			"password": password,
 		},
 	}
 
